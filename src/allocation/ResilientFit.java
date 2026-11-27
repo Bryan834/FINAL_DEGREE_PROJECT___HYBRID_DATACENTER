@@ -13,21 +13,18 @@ import routing.WavelengthAssignment;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class ResilientFit implements AllocationAlgorithm {
 
     @Override
     public String getName() {
-        return "Resilient-Fit (Anti-Afinidad por Dominio de Fallo)";
+        return "Resilient-Fit";
     }
 
     @Override
     public AllocationResult execute(DataCenter datacenter, Demand demand) {
         AllocationResult result = new AllocationResult(demand.getConnections().size());
-        Map<VM, Server> vmPlacement = new HashMap<>();
 
         for (VMConnection conn : demand.getConnections()) {
             VM vm1 = conn.getSourceVM();
@@ -35,32 +32,27 @@ public class ResilientFit implements AllocationAlgorithm {
             double reqBw = conn.getRequiredBandwidth();
 
             boolean allocated = false;
+            boolean foundComputePair = false;
 
-            List<Server> candidatesS1 = vmPlacement.containsKey(vm1)
-                    ? Collections.singletonList(vmPlacement.get(vm1))
-                    : getServersByLeastLoad(datacenter.getServers());
+            // Ordenar servidores de mas libre a mas ocupado
+            List<Server> candidatesByLoad = getServersByLeastLoad(datacenter.getServers());
 
-            for (Server s1 : candidatesS1) {
-                boolean vm1Placed = vmPlacement.containsKey(vm1);
-                if (!vm1Placed && !s1.canHost(vm1)) continue;
+            for (Server s1 : candidatesByLoad) {
+                if (!s1.canHost(vm1)) continue;
 
-                List<Server> candidatesS2 = vmPlacement.containsKey(vm2)
-                        ? Collections.singletonList(vmPlacement.get(vm2))
-                        : getServersByLeastLoad(datacenter.getServers());
-
-                for (Server s2 : candidatesS2) {
-                    // RESTRICCIÓN DE RESILIENCIA: distinto servidor y distinto dominio de fallo
+                for (Server s2 : candidatesByLoad) {
+                    // Distinto servidor y distinta zona de fallo
                     if (s1.equals(s2)) continue;
                     if (s1.getFailureDomain().equalsIgnoreCase(s2.getFailureDomain())) continue;
+                    if (!s2.canHost(vm2)) continue;
 
-                    boolean vm2Placed = vmPlacement.containsKey(vm2);
-                    if (!vm2Placed && !s2.canHost(vm2)) continue;
+                    foundComputePair = true;
 
-                    // Path Computation con Dijkstra (JGraphT)
+                    // Comprobar ruta y ancho de banda electrico
                     Route route = Routing.findRoute(datacenter, s1, s2);
                     if (route == null || !hasElectricalBandwidth(route, reqBw)) continue;
 
-                    // RWA en tramos ópticos
+                    // Comprobar y asignar longitud de onda optica
                     int assignedLambda = 0;
                     boolean opticalRoute = route.hasOpticalLinks();
                     if (opticalRoute) {
@@ -68,24 +60,30 @@ public class ResilientFit implements AllocationAlgorithm {
                         if (assignedLambda == -1) continue;
                     }
 
-                    if (!vm1Placed) { s1.allocateVM(vm1); vmPlacement.put(vm1, s1); }
-                    if (!vm2Placed) { s2.allocateVM(vm2); vmPlacement.put(vm2, s2); }
+                    // Reservar recursos
+                    s1.allocateVM(vm1);
+                    s2.allocateVM(vm2);
                     reserveElectricalBandwidth(route, reqBw);
 
                     result.incrementAllocated();
                     allocated = true;
                     System.out.println("[ResilientFit] " + conn.getId() + " (" + vm1.getId() + " <-> " + vm2.getId() + ") -> ASIGNADA");
-                    System.out.println("               Dominios aislados: " + s1.getId() + " [" + s1.getFailureDomain() + "] <-> "
+                    System.out.println("               Zonas: " + s1.getId() + " [" + s1.getFailureDomain() + "] <-> "
                             + s2.getId() + " [" + s2.getFailureDomain() + "]");
-                    System.out.println("               " + route + (opticalRoute ? " | Lambda: L" + assignedLambda : " | Eléctrica"));
+                    System.out.println("               " + route + (opticalRoute ? " | Lambda: L" + assignedLambda : " | Electrica"));
                     break;
                 }
                 if (allocated) break;
             }
 
             if (!allocated) {
-                System.out.println("[ResilientFit] " + conn.getId() + " -> RECHAZADA (Sin recursos aislados suficientes)");
-                result.incrementRejected();
+                if (!foundComputePair) {
+                    System.out.println("[ResilientFit] " + conn.getId() + " -> RECHAZADA (Por recursos de computo)");
+                    result.incrementRejectedByResources();
+                } else {
+                    System.out.println("[ResilientFit] " + conn.getId() + " -> RECHAZADA (Por path computation / red)");
+                    result.incrementRejectedByPath();
+                }
             }
         }
         return result;
@@ -96,7 +94,9 @@ public class ResilientFit implements AllocationAlgorithm {
         Collections.sort(sorted, new Comparator<Server>() {
             @Override
             public int compare(Server a, Server b) {
-                return Integer.compare(b.getAvailableXpu(), a.getAvailableXpu());
+                int cmpXpu = Integer.compare(b.getAvailableXpu(), a.getAvailableXpu());
+                if (cmpXpu != 0) return cmpXpu;
+                return Integer.compare(b.getAvailableRam(), a.getAvailableRam());
             }
         });
         return sorted;

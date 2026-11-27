@@ -1,0 +1,242 @@
+{
+  "servers": [
+    {
+      "id": "SRV-1",
+      "failureDomain": "ZONA-A",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-2",
+      "failureDomain": "ZONA-A",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-3",
+      "failureDomain": "ZONA-A",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-4",
+      "failureDomain": "ZONA-A",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-5",
+      "failureDomain": "ZONA-B",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-6",
+      "failureDomain": "ZONA-B",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-7",
+      "failureDomain": "ZONA-B",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-8",
+      "failureDomain": "ZONA-B",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-9",
+      "failureDomain": "ZONA-C",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-10",
+      "failureDomain": "ZONA-C",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-11",
+      "failureDomain": "ZONA-C",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    },
+    {
+      "id": "SRV-12",
+      "failureDomain": "ZONA-C",
+      "xpu": 16,
+      "ram": 64,
+      "disk": 500
+    }
+  ],
+  "switches": [
+    {
+      "id": "SW-1"
+    },
+    {
+      "id": "OPT-1"
+    },
+    {
+      "id": "SW-2"
+    },
+    {
+      "id": "OPT-2"
+    },
+    {
+      "id": "SW-3"
+    },
+    {
+      "id": "OPT-3"
+    }
+  ],
+  "links": [
+    {
+      "id": "OPT-SW-1-OPT-1",
+      "source": "SW-1",
+      "target": "OPT-1",
+      "type": "OPTICAL",
+      "lambdas": 40,
+      "capacityPerLambda": 10.0
+    },
+    {
+      "id": "LNK-SRV-1-SW-1",
+      "source": "SRV-1",
+      "target": "SW-1",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-2-SW-1",
+      "source": "SRV-2",
+      "target": "SW-1",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-3-SW-1",
+      "source": "SRV-3",
+      "target": "SW-1",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-4-SW-1",
+      "source": "SRV-4",
+      "target": "SW-1",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "OPT-SW-2-OPT-2",
+      "source": "SW-2",
+      "target": "OPT-2",
+      "type": "OPTICAL",
+      "lambdas": 40,
+      "capacityPerLambda": 10.0
+    },
+    {
+      "id": "LNK-SRV-5-SW-2",
+      "source": "SRV-5",
+      "target": "SW-2",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-6-SW-2",
+      "source": "SRV-6",
+      "target": "SW-2",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-7-SW-2",
+      "source": "SRV-7",
+      "target": "SW-2",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-8-SW-2",
+      "source": "SRV-8",
+      "target": "SW-2",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "OPT-SW-3-OPT-3",
+      "source": "SW-3",
+      "target": "OPT-3",
+      "type": "OPTICAL",
+      "lambdas": 40,
+      "capacityPerLambda": 10.0
+    },
+    {
+      "id": "LNK-SRV-9-SW-3",
+      "source": "SRV-9",
+      "target": "SW-3",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-10-SW-3",
+      "source": "SRV-10",
+      "target": "SW-3",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-11-SW-3",
+      "source": "SRV-11",
+      "target": "SW-3",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "LNK-SRV-12-SW-3",
+      "source": "SRV-12",
+      "target": "SW-3",
+      "type": "ELECTRICAL",
+      "bandwidth": 25.0
+    },
+    {
+      "id": "OPT-OPT-1-OPT-2",
+      "source": "OPT-1",
+      "target": "OPT-2",
+      "type": "OPTICAL",
+      "lambdas": 40,
+      "capacityPerLambda": 10.0
+    },
+    {
+      "id": "OPT-OPT-2-OPT-3",
+      "source": "OPT-2",
+      "target": "OPT-3",
+      "type": "OPTICAL",
+      "lambdas": 40,
+      "capacityPerLambda": 10.0
+    },
+    {
+      "id": "OPT-OPT-3-OPT-1",
+      "source": "OPT-3",
+      "target": "OPT-1",
+      "type": "OPTICAL",
+      "lambdas": 40,
+      "capacityPerLambda": 10.0
+    }
+  ]
+}

@@ -10,22 +10,19 @@ import routing.Route;
 import routing.Routing;
 import routing.WavelengthAssignment;
 
-import java.util.Collections;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 
 public class FirstFit implements AllocationAlgorithm {
 
     @Override
     public String getName() {
-        return "First-Fit (Consolidación)";
+        return "First-Fit";
     }
 
     @Override
     public AllocationResult execute(DataCenter datacenter, Demand demand) {
         AllocationResult result = new AllocationResult(demand.getConnections().size());
-        Map<VM, Server> vmPlacement = new HashMap<>();
+        List<Server> servers = datacenter.getServers();
 
         for (VMConnection conn : demand.getConnections()) {
             VM vm1 = conn.getSourceVM();
@@ -33,43 +30,25 @@ public class FirstFit implements AllocationAlgorithm {
             double reqBw = conn.getRequiredBandwidth();
 
             boolean allocated = false;
+            boolean foundComputePair = false;
 
-            List<Server> candidatesS1 = vmPlacement.containsKey(vm1)
-                    ? Collections.singletonList(vmPlacement.get(vm1))
-                    : datacenter.getServers();
+            // Recorre servidores en orden fijo
+            for (Server s1 : servers) {
+                if (!s1.canHost(vm1)) continue;
 
-            for (Server s1 : candidatesS1) {
-                boolean vm1Placed = vmPlacement.containsKey(vm1);
-                if (!vm1Placed && !s1.canHost(vm1)) continue;
+                for (Server s2 : servers) {
+                    // Distinto servidor y distinta zona de fallo
+                    if (s1.equals(s2)) continue;
+                    if (s1.getFailureDomain().equalsIgnoreCase(s2.getFailureDomain())) continue;
+                    if (!s2.canHost(vm2)) continue;
 
-                List<Server> candidatesS2 = vmPlacement.containsKey(vm2)
-                        ? Collections.singletonList(vmPlacement.get(vm2))
-                        : datacenter.getServers();
+                    foundComputePair = true;
 
-                for (Server s2 : candidatesS2) {
-                    boolean vm2Placed = vmPlacement.containsKey(vm2);
-
-                    if (!vm1Placed && !vm2Placed && s1.equals(s2)) {
-                        if (!canHostBoth(s1, vm1, vm2)) continue;
-                    } else if (!vm2Placed && !s2.canHost(vm2)) {
-                        continue;
-                    }
-
-                    // Caso 1: Mismo servidor -> Tráfico local (0 red, 0 RWA)
-                    if (s1.equals(s2)) {
-                        if (!vm1Placed) { s1.allocateVM(vm1); vmPlacement.put(vm1, s1); }
-                        if (!vm2Placed) { s2.allocateVM(vm2); vmPlacement.put(vm2, s2); }
-                        result.incrementAllocated();
-                        allocated = true;
-                        System.out.println("[FirstFit] " + conn.getId() + " (" + vm1.getId() + " <-> " + vm2.getId()
-                                + ") -> ASIGNADA (Local en " + s1.getId() + ")");
-                        break;
-                    }
-
-                    // Caso 2: Servidores distintos -> Path Computation + RWA si hay tramos ópticos
+                    // Comprobar ruta y ancho de banda electrico
                     Route route = Routing.findRoute(datacenter, s1, s2);
                     if (route == null || !hasElectricalBandwidth(route, reqBw)) continue;
 
+                    // Comprobar y asignar longitud de onda optica
                     int assignedLambda = 0;
                     boolean opticalRoute = route.hasOpticalLinks();
                     if (opticalRoute) {
@@ -77,34 +56,33 @@ public class FirstFit implements AllocationAlgorithm {
                         if (assignedLambda == -1) continue;
                     }
 
-                    if (!vm1Placed) { s1.allocateVM(vm1); vmPlacement.put(vm1, s1); }
-                    if (!vm2Placed) { s2.allocateVM(vm2); vmPlacement.put(vm2, s2); }
+                    // Reservar recursos
+                    s1.allocateVM(vm1);
+                    s2.allocateVM(vm2);
                     reserveElectricalBandwidth(route, reqBw);
 
                     result.incrementAllocated();
                     allocated = true;
                     System.out.println("[FirstFit] " + conn.getId() + " (" + vm1.getId() + " <-> " + vm2.getId() + ") -> ASIGNADA");
-                    System.out.println("           Servidores: " + s1.getId() + " (" + s1.getFailureDomain() + ") <-> "
-                            + s2.getId() + " (" + s2.getFailureDomain() + ")");
-                    System.out.println("           " + route + (opticalRoute ? " | Lambda: L" + assignedLambda : " | Eléctrica"));
+                    System.out.println("           Zonas: " + s1.getId() + " [" + s1.getFailureDomain() + "] <-> "
+                            + s2.getId() + " [" + s2.getFailureDomain() + "]");
+                    System.out.println("           " + route + (opticalRoute ? " | Lambda: L" + assignedLambda : " | Electrica"));
                     break;
                 }
                 if (allocated) break;
             }
 
             if (!allocated) {
-                System.out.println("[FirstFit] " + conn.getId() + " -> RECHAZADA (Sin recursos)");
-                result.incrementRejected();
+                if (!foundComputePair) {
+                    System.out.println("[FirstFit] " + conn.getId() + " -> RECHAZADA (Por recursos de computo)");
+                    result.incrementRejectedByResources();
+                } else {
+                    System.out.println("[FirstFit] " + conn.getId() + " -> RECHAZADA (Por path computation / red)");
+                    result.incrementRejectedByPath();
+                }
             }
         }
         return result;
-    }
-
-    private boolean canHostBoth(Server server, VM vm1, VM vm2) {
-        return server.isActive()
-                && server.getAvailableXpu() >= (vm1.getXpu() + vm2.getXpu())
-                && server.getAvailableRam() >= (vm1.getRam() + vm2.getRam())
-                && server.getAvailableDisk() >= (vm1.getDisk() + vm2.getDisk());
     }
 
     private boolean hasElectricalBandwidth(Route route, double reqBw) {

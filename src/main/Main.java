@@ -2,58 +2,76 @@ package main;
 
 import allocation.AllocationAlgorithm;
 import allocation.AllocationResult;
+import allocation.ExperimentCsvExporter;
 import allocation.FirstFit;
 import allocation.ResilientFit;
 import datacenter.DataCenter;
 import datacenter.DataCenterJsonManager;
 import demand.Demand;
+import demand.DemandGenerator;
 import demand.DemandJsonManager;
-import routing.Lightpath;
 import routing.WavelengthAssignment;
+
+import java.io.File;
 
 public class Main {
 
     public static void main(String[] args) {
         String topologyPath = "topologia.json";
-        String demandPath = "demandas.json";
+        String demandPath = "demandas_auto.json";
+        String csvPath = "resultados_experimentos.csv";
+        String summaryCsvPath = "resumen_graficas.csv";
 
-        // 1. Ejecutar First-Fit (Consolidación)
-        runExperiment(new FirstFit(), topologyPath, demandPath);
+        // Limpiar CSV anterior y acumulador
+        File oldCsv = new File(csvPath);
+        if (oldCsv.exists()) {
+            oldCsv.delete();
+        }
+        ExperimentCsvExporter.resetSummary();
 
-        // 2. Ejecutar Resilient-Fit (Anti-afinidad entre dominios de fallo)
-        runExperiment(new ResilientFit(), topologyPath, demandPath);
-    }
+        // Parametros de simulacion
+        int numZones = 3;
+        int[] cargas = {10, 20, 30, 40, 50, 100};
+        long[] semillas = {10L, 20L, 30L, 40L, 50L, 100L};
 
-    private static void runExperiment(AllocationAlgorithm algorithm, String topologyPath, String demandPath) {
-        System.out.println("\n######################################################################");
-        System.out.println("  EJECUTANDO SIMULACIÓN: " + algorithm.getName());
-        System.out.println("######################################################################");
+        System.out.println("Iniciando bateria de experimentos...");
 
-        // Reiniciar estado óptico y cargar infraestructura limpia desde JSON
-        WavelengthAssignment.reset();
-        DataCenter dc = DataCenterJsonManager.importFromJson(topologyPath);
-        if (dc == null) return;
+        for (int numConn : cargas) {
+            for (long seed : semillas) {
+                String expId = "CARGA_" + numConn;
 
-        // Cargar peticiones estructuradas desde JSON
-        Demand demand = DemandJsonManager.importFromJson(demandPath);
-        if (demand == null) return;
+                // Generar demanda sin reutilizacion de VMs
+                DemandGenerator.generateAndSave(demandPath, numConn, 0.5, 5.0, seed);
 
-        // Ejecutar orquestación (VM Placement + Dijkstra + RWA)
-        AllocationResult result = algorithm.execute(dc, demand);
+                // Ejecutar FirstFit y guardar resultados
+                runAndExport(new FirstFit(), expId, seed, numZones, topologyPath, demandPath, csvPath);
 
-        // Mostrar métricas y estado final
-        result.printSummary(algorithm.getName());
-
-        System.out.println("\n--- LIGHTPATHS ÓPTICOS ESTABLECIDOS (RWA) ---");
-        if (WavelengthAssignment.getActiveLightpaths().isEmpty()) {
-            System.out.println("  (Ninguno: todo el tráfico se resolvió localmente o por red eléctrica)");
-        } else {
-            for (Lightpath lp : WavelengthAssignment.getActiveLightpaths()) {
-                System.out.println("  * " + lp);
+                // Ejecutar ResilientFit y guardar resultados
+                runAndExport(new ResilientFit(), expId, seed, numZones, topologyPath, demandPath, csvPath);
             }
         }
 
-        System.out.println("\n--- ESTADO FINAL DE SERVIDORES Y ENLACES ---");
-        dc.printStatus();
+        // Generar CSV resumen listo para graficar
+        ExperimentCsvExporter.exportChartSummary(summaryCsvPath);
+
+        System.out.println("\nBateria completada.");
+    }
+
+    private static void runAndExport(AllocationAlgorithm algorithm, String expId, long seed,
+                                     int numZones, String topologyPath, String demandPath, String csvPath) {
+        System.out.println("\n--- " + expId + " | Seed: " + seed + " | " + algorithm.getName() + " ---");
+
+        // Reiniciar estado optico y cargar datos
+        WavelengthAssignment.reset();
+        DataCenter dc = DataCenterJsonManager.importFromJson(topologyPath);
+        Demand demand = DemandJsonManager.importFromJson(demandPath);
+        if (dc == null || demand == null) return;
+
+        // Ejecutar algoritmo y mostrar resumen
+        AllocationResult result = algorithm.execute(dc, demand);
+        result.printSummary(algorithm.getName());
+
+        // Exportar metricas a CSV
+        ExperimentCsvExporter.appendResult(csvPath, expId, algorithm.getName(), seed, numZones, dc, demand, result);
     }
 }

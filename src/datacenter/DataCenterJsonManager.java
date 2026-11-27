@@ -21,7 +21,7 @@ public class DataCenterJsonManager {
             DataCenter dc = new DataCenter();
             Map<String, Node> nodesById = new HashMap<>();
 
-            // 1. Instanciar servidores con su capacidad y dominio de fallo
+            // Capacidad servers y dominio de fallo
             if (config.servers != null) {
                 for (ServerConfig sCfg : config.servers) {
                     Server server = new Server(sCfg.id, sCfg.failureDomain);
@@ -31,7 +31,7 @@ public class DataCenterJsonManager {
                 }
             }
 
-            // 2. Instanciar switches genéricos (eléctricos u ópticos)
+            // Switches (eléctricos u ópticos)
             if (config.switches != null) {
                 for (SwitchConfig swCfg : config.switches) {
                     Switch sw = new Switch(swCfg.id);
@@ -40,7 +40,7 @@ public class DataCenterJsonManager {
                 }
             }
 
-            // 3. Instanciar enlaces resolviendo referencias por ID
+            // Enlaces por ID
             if (config.links != null) {
                 for (LinkConfig lCfg : config.links) {
                     Node src = nodesById.get(lCfg.source);
@@ -68,6 +68,9 @@ public class DataCenterJsonManager {
         }
     }
 
+    
+    
+    
     // --- Clases DTO internas para deserialización directa del JSON ---
     private static class TopologyConfig {
         List<ServerConfig> servers;
@@ -91,9 +94,9 @@ public class DataCenterJsonManager {
         String id;
         String source;
         String target;
-        String type;              // "ELECTRICAL" u "OPTICAL"
-        double bandwidth;         // Para enlaces eléctricos
-        int lambdas;              // Para enlaces ópticos WDM
-        double capacityPerLambda; // Capacidad de cada lambda (Gbps)
+        String type;             
+        double bandwidth;         
+        int lambdas;              
+        double capacityPerLambda; 
     }
 }
