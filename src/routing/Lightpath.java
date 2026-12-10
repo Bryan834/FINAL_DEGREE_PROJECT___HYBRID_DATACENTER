@@ -1,6 +1,7 @@
 package routing;
 
 import datacenter.Link;
+import datacenter.Switch;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -11,17 +12,22 @@ public class Lightpath {
     private double totalCapacity;
     private double usedCapacity;
     private int connectionCount;
+    private Switch sourceTor;
+    private Switch targetTor;
 
-    public Lightpath(String id, List<Link> opticalLinks, int lambda, double totalCapacity) {
+    public Lightpath(String id, List<Link> opticalLinks, int lambda, double totalCapacity,
+                     Switch sourceTor, Switch targetTor) {
         this.id = id;
         this.opticalLinks = new ArrayList<>(opticalLinks);
         this.lambda = lambda;
         this.totalCapacity = totalCapacity;
         this.usedCapacity = 0.0;
         this.connectionCount = 0;
+        this.sourceTor = sourceTor;
+        this.targetTor = targetTor;
     }
 
-    // Comprueba si otra ruta sigue exactamente el mismo camino óptico (en cualquier sentido)
+    // Comprueba si dos rutas siguen el mismo camino optico en cualquier sentido
     public boolean matchesOpticalPath(List<Link> otherOpticalLinks) {
         if (otherOpticalLinks == null || otherOpticalLinks.size() != opticalLinks.size()) {
             return false;
@@ -60,7 +66,10 @@ public class Lightpath {
     public int getLambda() { return lambda; }
     public double getTotalCapacity() { return totalCapacity; }
     public double getUsedCapacity() { return usedCapacity; }
+    public double getResidualCapacity() { return Math.max(0.0, totalCapacity - usedCapacity); }
     public int getConnectionCount() { return connectionCount; }
+    public Switch getSourceTor() { return sourceTor; }
+    public Switch getTargetTor() { return targetTor; }
 
     @Override
     public String toString() {
@@ -69,8 +78,8 @@ public class Lightpath {
             pathStr.append(opticalLinks.get(i).getId());
             if (i < opticalLinks.size() - 1) pathStr.append(" -> ");
         }
-        return id + " [Camino óptico: " + pathStr + " | Lambda: L" + lambda +
-               " | Capacidad: " + String.format("%.2f", usedCapacity) + "/" + totalCapacity +
+        return id + " [Camino: " + pathStr + " | L" + lambda +
+               " | Capacidad: " + String.format("%.2f/%.2f", usedCapacity, totalCapacity) +
                " Gbps | Conexiones: " + connectionCount + "]";
     }
 }

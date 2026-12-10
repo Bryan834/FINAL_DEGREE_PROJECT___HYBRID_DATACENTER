@@ -17,7 +17,7 @@ import java.io.File;
 public class Main {
 
     public static void main(String[] args) {
-        String topologyPath = "topologia.json";
+        String topologyPath = "topologia_40_servidores_por_rack.json";
         String demandPath = "demandas_auto.json";
         String csvPath = "resultados_experimentos.csv";
         String summaryCsvPath = "resumen_graficas.csv";

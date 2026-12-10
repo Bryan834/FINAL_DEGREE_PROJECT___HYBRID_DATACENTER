@@ -3,6 +3,7 @@ package allocation;
 import datacenter.DataCenter;
 import datacenter.Link;
 import datacenter.Server;
+import datacenter.Switch;
 import demand.Demand;
 import routing.Lightpath;
 import routing.WavelengthAssignment;
@@ -30,15 +31,23 @@ public class ExperimentCsvExporter {
             "aceptadas",
             "rechazadas_total",
             "rechazadas_recursos",
+            "rechazadas_computo",
+            "rechazadas_throughput",
             "rechazadas_path",
             "tasa_exito_pct",
             "blocking_total_pct",
             "blocking_recursos_pct",
+            "blocking_computo_pct",
+            "blocking_throughput_pct",
             "blocking_path_pct",
             "uso_xpu_pct",
+            "uso_throughput_servidores_pct",
+            "puertos_tor_activos",
+            "uso_puertos_tor_pct",
             "lightpaths_activos",
             "grooming_ratio_conn_por_lp",
-            "ocupacion_lambdas_enlaces_pct"
+            "ocupacion_lambdas_enlaces_pct",
+            "uso_capacidad_optica_pct"
     );
 
     private static final String SUMMARY_HEADER = String.join(",",
@@ -48,11 +57,17 @@ public class ExperimentCsvExporter {
             "tasa_exito_media_pct",
             "blocking_total_medio_pct",
             "blocking_recursos_medio_pct",
+            "blocking_computo_medio_pct",
+            "blocking_throughput_medio_pct",
             "blocking_path_medio_pct",
             "uso_xpu_medio_pct",
+            "uso_throughput_servidores_medio_pct",
+            "puertos_tor_activos_medios",
+            "uso_puertos_tor_medio_pct",
             "lightpaths_medios",
             "grooming_ratio_medio",
-            "ocupacion_lambdas_media_pct"
+            "ocupacion_lambdas_media_pct",
+            "uso_capacidad_optica_media_pct"
     );
 
     private static class SummaryStats {
@@ -62,11 +77,17 @@ public class ExperimentCsvExporter {
         double sumSuccess = 0.0;
         double sumBlockTotal = 0.0;
         double sumBlockRes = 0.0;
+        double sumBlockCompute = 0.0;
+        double sumBlockThroughput = 0.0;
         double sumBlockPath = 0.0;
         double sumXpu = 0.0;
+        double sumServerThroughput = 0.0;
+        double sumActiveTorPorts = 0.0;
+        double sumTorPortUsage = 0.0;
         double sumLps = 0.0;
         double sumGrooming = 0.0;
         double sumLambdas = 0.0;
+        double sumOpticalCap = 0.0;
 
         SummaryStats(String algorithm, int numDemands) {
             this.algorithm = algorithm;
@@ -86,16 +107,32 @@ public class ExperimentCsvExporter {
         File file = new File(csvPath);
         boolean writeHeader = !file.exists() || file.length() == 0;
 
-        // Calcular uso de computo
+        // Uso de computo y throughput de servidores
         int usedXpu = 0;
         int totalXpu = 0;
+        double usedServerTp = 0.0;
+        double totalServerTp = 0.0;
         for (Server s : dc.getServers()) {
             totalXpu += s.getXpu();
             usedXpu += (s.getXpu() - s.getAvailableXpu());
+            totalServerTp += s.getMaxThroughputGbps();
+            usedServerTp += s.getUsedThroughputGbps();
         }
         double xpuUsagePct = (totalXpu > 0) ? (usedXpu * 100.0 / totalXpu) : 0.0;
+        double serverThroughputUsagePct = (totalServerTp > 0) ? (usedServerTp * 100.0 / totalServerTp) : 0.0;
 
-        // Calcular metricas opticas y grooming
+        // Puertos opticos activos en switches ToR
+        int activeTorPorts = 0;
+        int totalTorPorts = 0;
+        for (Switch sw : dc.getSwitches()) {
+            if (sw.isTor()) {
+                activeTorPorts += sw.getActiveOpticalPorts();
+                totalTorPorts += sw.getMaxOpticalPorts();
+            }
+        }
+        double torPortUsagePct = (totalTorPorts > 0) ? (activeTorPorts * 100.0 / totalTorPorts) : 0.0;
+
+        // Metricas de lightpaths y grooming
         List<Lightpath> lps = WavelengthAssignment.getActiveLightpaths();
         int activeLps = lps.size();
         int opticalConnections = 0;
@@ -104,22 +141,30 @@ public class ExperimentCsvExporter {
         }
         double groomingRatio = (activeLps > 0) ? ((double) opticalConnections / activeLps) : 0.0;
 
-        // Calcular ocupacion de lambdas
+        // Ocupacion de lambdas y uso real de capacidad optica (Gbps)
         int totalLambdaSlots = 0;
         int occupiedLambdaSlots = 0;
+        double usedOpticalBw = 0.0;
+        double totalOpticalCap = 0.0;
         for (Link link : dc.getLinks()) {
             if (link.isOptical()) {
                 totalLambdaSlots += link.getNumWavelengths();
                 occupiedLambdaSlots += link.getOccupiedWavelengthsCount();
+                usedOpticalBw += link.getUsedOpticalBandwidth();
+                totalOpticalCap += link.getTotalOpticalCapacity();
             }
         }
         double lambdaOccupancyPct = (totalLambdaSlots > 0)
                 ? (occupiedLambdaSlots * 100.0 / totalLambdaSlots) : 0.0;
+        double opticalCapacityUsagePct = (totalOpticalCap > 0)
+                ? (usedOpticalBw * 100.0 / totalOpticalCap) : 0.0;
 
         int numDemands = result.getTotalRequests();
         double successPct = result.getSuccessPercentage();
         double blockTotalPct = result.getBlockingPercentage();
         double blockResPct = result.getResourceBlockingPercentage();
+        double blockComputePct = result.getComputeBlockingPercentage();
+        double blockThroughputPct = result.getThroughputBlockingPercentage();
         double blockPathPct = result.getPathBlockingPercentage();
 
         // Guardar fila detallada
@@ -128,7 +173,7 @@ public class ExperimentCsvExporter {
                 out.println(HEADER);
             }
             out.printf(Locale.US,
-                    "%s,%s,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.2f,%.2f%n",
+                    "%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.2f,%d,%.2f,%.2f,%.2f%n",
                     experimentName,
                     algorithmName,
                     seed,
@@ -137,15 +182,23 @@ public class ExperimentCsvExporter {
                     result.getAllocatedCount(),
                     result.getRejectedCount(),
                     result.getRejectedByResourcesCount(),
+                    result.getRejectedByComputeCount(),
+                    result.getRejectedByThroughputCount(),
                     result.getRejectedByPathCount(),
                     successPct,
                     blockTotalPct,
                     blockResPct,
+                    blockComputePct,
+                    blockThroughputPct,
                     blockPathPct,
                     xpuUsagePct,
+                    serverThroughputUsagePct,
+                    activeTorPorts,
+                    torPortUsagePct,
                     activeLps,
                     groomingRatio,
-                    lambdaOccupancyPct
+                    lambdaOccupancyPct,
+                    opticalCapacityUsagePct
             );
         } catch (IOException e) {
             System.err.println("[CSV] Error al exportar detalle: " + e.getMessage());
@@ -162,11 +215,17 @@ public class ExperimentCsvExporter {
         stats.sumSuccess += successPct;
         stats.sumBlockTotal += blockTotalPct;
         stats.sumBlockRes += blockResPct;
+        stats.sumBlockCompute += blockComputePct;
+        stats.sumBlockThroughput += blockThroughputPct;
         stats.sumBlockPath += blockPathPct;
         stats.sumXpu += xpuUsagePct;
+        stats.sumServerThroughput += serverThroughputUsagePct;
+        stats.sumActiveTorPorts += activeTorPorts;
+        stats.sumTorPortUsage += torPortUsagePct;
         stats.sumLps += activeLps;
         stats.sumGrooming += groomingRatio;
         stats.sumLambdas += lambdaOccupancyPct;
+        stats.sumOpticalCap += opticalCapacityUsagePct;
     }
 
     public static void exportChartSummary(String summaryCsvPath) {
@@ -185,18 +244,24 @@ public class ExperimentCsvExporter {
             for (SummaryStats s : list) {
                 int n = Math.max(1, s.count);
                 out.printf(Locale.US,
-                        "%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f%n",
+                        "%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f%n",
                         s.algorithm,
                         s.numDemands,
                         s.count,
                         s.sumSuccess / n,
                         s.sumBlockTotal / n,
                         s.sumBlockRes / n,
+                        s.sumBlockCompute / n,
+                        s.sumBlockThroughput / n,
                         s.sumBlockPath / n,
                         s.sumXpu / n,
+                        s.sumServerThroughput / n,
+                        s.sumActiveTorPorts / n,
+                        s.sumTorPortUsage / n,
                         s.sumLps / n,
                         s.sumGrooming / n,
-                        s.sumLambdas / n
+                        s.sumLambdas / n,
+                        s.sumOpticalCap / n
                 );
             }
             System.out.println("[CSV] Resumen para graficas guardado en: " + summaryCsvPath);

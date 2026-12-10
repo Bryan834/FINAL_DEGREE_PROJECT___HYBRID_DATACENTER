@@ -21,20 +21,23 @@ public class DataCenterJsonManager {
             DataCenter dc = new DataCenter();
             Map<String, Node> nodesById = new HashMap<>();
 
-            // Capacidad servers y dominio de fallo
+            // Servidores: capacidad, dominio de fallo y throughput maximo
             if (config.servers != null) {
                 for (ServerConfig sCfg : config.servers) {
-                    Server server = new Server(sCfg.id, sCfg.failureDomain);
+                    double maxTp = (sCfg.maxThroughputGbps > 0) ? sCfg.maxThroughputGbps : 10.0;
+                    Server server = new Server(sCfg.id, sCfg.failureDomain, maxTp);
                     server.setCapacity(sCfg.xpu, sCfg.ram, sCfg.disk);
                     dc.addServer(server);
                     nodesById.put(server.getId(), server);
                 }
             }
 
-            // Switches (eléctricos u ópticos)
+            // Switches (ToR con puertos opticos o switches opticos del nucleo)
             if (config.switches != null) {
                 for (SwitchConfig swCfg : config.switches) {
-                    Switch sw = new Switch(swCfg.id);
+                    Switch sw = swCfg.tor
+                            ? new Switch(swCfg.id, true, swCfg.maxOpticalPorts, swCfg.portCapacityGbps)
+                            : new Switch(swCfg.id);
                     dc.addSwitch(sw);
                     nodesById.put(sw.getId(), sw);
                 }
@@ -68,9 +71,6 @@ public class DataCenterJsonManager {
         }
     }
 
-    
-    
-    
     // --- Clases DTO internas para deserialización directa del JSON ---
     private static class TopologyConfig {
         List<ServerConfig> servers;
@@ -84,19 +84,23 @@ public class DataCenterJsonManager {
         int xpu;
         int ram;
         int disk;
+        double maxThroughputGbps;
     }
 
     private static class SwitchConfig {
         String id;
+        boolean tor;
+        int maxOpticalPorts;
+        double portCapacityGbps;
     }
 
     private static class LinkConfig {
         String id;
         String source;
         String target;
-        String type;             
-        double bandwidth;         
-        int lambdas;              
-        double capacityPerLambda; 
+        String type;
+        double bandwidth;
+        int lambdas;
+        double capacityPerLambda;
     }
 }

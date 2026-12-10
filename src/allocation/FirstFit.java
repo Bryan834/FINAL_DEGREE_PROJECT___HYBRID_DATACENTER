@@ -1,14 +1,12 @@
 package allocation;
 
 import datacenter.DataCenter;
-import datacenter.Link;
 import datacenter.Server;
 import demand.Demand;
 import demand.VM;
 import demand.VMConnection;
 import routing.Route;
 import routing.Routing;
-import routing.WavelengthAssignment;
 
 import java.util.List;
 
@@ -31,6 +29,7 @@ public class FirstFit implements AllocationAlgorithm {
 
             boolean allocated = false;
             boolean foundComputePair = false;
+            boolean foundThroughputPair = false;
 
             // Recorre servidores en orden fijo
             for (Server s1 : servers) {
@@ -44,29 +43,20 @@ public class FirstFit implements AllocationAlgorithm {
 
                     foundComputePair = true;
 
-                    // Comprobar ruta y ancho de banda electrico
+                    // Comprobar puerto/throughput disponible en ambos servidores
+                    if (!s1.hasAvailableThroughput(reqBw) || !s2.hasAvailableThroughput(reqBw)) continue;
+                    foundThroughputPair = true;
+
                     Route route = Routing.findRoute(datacenter, s1, s2);
-                    if (route == null || !hasElectricalBandwidth(route, reqBw)) continue;
-
-                    // Comprobar y asignar longitud de onda optica
-                    int assignedLambda = 0;
-                    boolean opticalRoute = route.hasOpticalLinks();
-                    if (opticalRoute) {
-                        assignedLambda = WavelengthAssignment.allocateWavelength(route, reqBw);
-                        if (assignedLambda == -1) continue;
-                    }
-
-                    // Reservar recursos
-                    s1.allocateVM(vm1);
-                    s2.allocateVM(vm2);
-                    reserveElectricalBandwidth(route, reqBw);
+                    int assignedLambda = AllocationReservation.tryReserve(route, s1, s2, conn);
+                    if (assignedLambda == -1) continue;
 
                     result.incrementAllocated();
                     allocated = true;
                     System.out.println("[FirstFit] " + conn.getId() + " (" + vm1.getId() + " <-> " + vm2.getId() + ") -> ASIGNADA");
                     System.out.println("           Zonas: " + s1.getId() + " [" + s1.getFailureDomain() + "] <-> "
                             + s2.getId() + " [" + s2.getFailureDomain() + "]");
-                    System.out.println("           " + route + (opticalRoute ? " | Lambda: L" + assignedLambda : " | Electrica"));
+                    System.out.println("           " + route + (route.hasOpticalLinks() ? " | Lambda: L" + assignedLambda : " | Electrica"));
                     break;
                 }
                 if (allocated) break;
@@ -75,26 +65,16 @@ public class FirstFit implements AllocationAlgorithm {
             if (!allocated) {
                 if (!foundComputePair) {
                     System.out.println("[FirstFit] " + conn.getId() + " -> RECHAZADA (Por recursos de computo)");
-                    result.incrementRejectedByResources();
+                    result.incrementRejectedByCompute();
+                } else if (!foundThroughputPair) {
+                    System.out.println("[FirstFit] " + conn.getId() + " -> RECHAZADA (Por throughput de servidor)");
+                    result.incrementRejectedByThroughput();
                 } else {
-                    System.out.println("[FirstFit] " + conn.getId() + " -> RECHAZADA (Por path computation / red)");
+                    System.out.println("[FirstFit] " + conn.getId() + " -> RECHAZADA (Por path / red optica)");
                     result.incrementRejectedByPath();
                 }
             }
         }
         return result;
-    }
-
-    private boolean hasElectricalBandwidth(Route route, double reqBw) {
-        for (Link link : route.getLinks()) {
-            if (!link.isOptical() && !link.hasAvailableBandwidth(reqBw)) return false;
-        }
-        return true;
-    }
-
-    private void reserveElectricalBandwidth(Route route, double reqBw) {
-        for (Link link : route.getLinks()) {
-            if (!link.isOptical()) link.reserveBandwidth(reqBw);
-        }
     }
 }

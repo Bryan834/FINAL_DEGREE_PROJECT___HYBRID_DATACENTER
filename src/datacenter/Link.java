@@ -4,15 +4,14 @@ public class Link {
     private String id;
     private Node source;
     private Node destination;
-    private double weight;                     // Coste/latencia del enlace para Path Computation
-    private double bandwidth;                  // Capacidad total en Gbps
-    private double usedBandwidth;              // Ancho de banda ocupado (enlaces eléctricos)
-    private boolean optical;                   // true = enlace óptico WDM, false = enlace eléctrico
-    private int numWavelengths;                // Número de canales (lambdas) disponibles
-    private double wavelengthCapacity;         // Capacidad en Gbps de cada lambda
-    private double[] wavelengthsUsedBandwidth; // Ocupación individual de cada lambda
+    private double weight;
+    private double bandwidth;
+    private double usedBandwidth;
+    private boolean optical;
+    private int numWavelengths;
+    private double wavelengthCapacity;
+    private double[] wavelengthsUsedBandwidth;
 
-    // Constructor para enlaces eléctricos / clásicos
     public Link(String id, Node source, Node destination, double bandwidth) {
         this(id, source, destination, bandwidth, 1.0);
     }
@@ -23,13 +22,12 @@ public class Link {
         this.destination = destination;
         this.bandwidth = bandwidth;
         this.weight = weight;
-        this.usedBandwidth = 0;
+        this.usedBandwidth = 0.0;
         this.optical = false;
         this.numWavelengths = 0;
-        this.wavelengthCapacity = 0;
+        this.wavelengthCapacity = 0.0;
     }
 
-    // Constructor para enlaces ópticos WDM (con N lambdas de capacidad C)
     public Link(String id, Node source, Node destination, int numWavelengths, double wavelengthCapacity) {
         this(id, source, destination, numWavelengths, wavelengthCapacity, 1.0);
     }
@@ -52,10 +50,12 @@ public class Link {
     public double getWeight() { return weight; }
     public void setWeight(double weight) { this.weight = weight; }
     public double getBandwidth() { return bandwidth; }
+    public double getUsedBandwidth() { return usedBandwidth; }
     public boolean isOptical() { return optical; }
     public int getNumWavelengths() { return numWavelengths; }
     public double getWavelengthCapacity() { return wavelengthCapacity; }
 
+    // Gestion de enlaces electricos
     public boolean hasAvailableBandwidth(double reqBw) {
         if (!optical) return (bandwidth - usedBandwidth) >= reqBw;
         return true;
@@ -66,9 +66,10 @@ public class Link {
     }
 
     public void releaseBandwidth(double reqBw) {
-        if (!optical) usedBandwidth = Math.max(0, usedBandwidth - reqBw);
+        if (!optical) usedBandwidth = Math.max(0.0, usedBandwidth - reqBw);
     }
 
+    // Gestion de enlaces opticos WDM
     public boolean isLambdaAvailable(int lambda, double reqBw) {
         if (!optical || lambda < 0 || lambda >= numWavelengths) return false;
         return (wavelengthCapacity - wavelengthsUsedBandwidth[lambda]) >= reqBw;
@@ -76,7 +77,7 @@ public class Link {
 
     public boolean isLambdaActive(int lambda) {
         if (!optical || lambda < 0 || lambda >= numWavelengths) return false;
-        return wavelengthsUsedBandwidth[lambda] > 0;
+        return wavelengthsUsedBandwidth[lambda] > 0.0;
     }
 
     public void reserveLambda(int lambda, double reqBw) {
@@ -87,7 +88,7 @@ public class Link {
 
     public void releaseLambda(int lambda, double reqBw) {
         if (optical && lambda >= 0 && lambda < numWavelengths) {
-            wavelengthsUsedBandwidth[lambda] = Math.max(0, wavelengthsUsedBandwidth[lambda] - reqBw);
+            wavelengthsUsedBandwidth[lambda] = Math.max(0.0, wavelengthsUsedBandwidth[lambda] - reqBw);
         }
     }
 
@@ -95,9 +96,23 @@ public class Link {
         if (!optical) return 0;
         int count = 0;
         for (double used : wavelengthsUsedBandwidth) {
-            if (used > 0) count++;
+            if (used > 0.0) count++;
         }
         return count;
+    }
+
+    // Trafico real cursado en el enlace optico (Gbps)
+    public double getUsedOpticalBandwidth() {
+        if (!optical) return 0.0;
+        double sum = 0.0;
+        for (double used : wavelengthsUsedBandwidth) {
+            sum += used;
+        }
+        return sum;
+    }
+
+    public double getTotalOpticalCapacity() {
+        return optical ? (numWavelengths * wavelengthCapacity) : 0.0;
     }
 
     @Override
@@ -108,15 +123,13 @@ public class Link {
             sb.append(" (").append(source.getId()).append(" <-> ").append(destination.getId()).append(")");
         }
         if (optical) {
-            sb.append(" | ÓPTICO WDM (").append(numWavelengths).append(" lambdas x ")
-              .append(wavelengthCapacity).append(" Gbps) - Activas: ")
-              .append(getOccupiedWavelengthsCount()).append("/").append(numWavelengths).append(" [");
-            for (int i = 0; i < numWavelengths; i++) {
-                sb.append(wavelengthsUsedBandwidth[i] > 0 ? "X" : "-");
-            }
-            sb.append("]");
+            sb.append(" | OPTICO WDM (").append(numWavelengths).append(" x ")
+              .append(wavelengthCapacity).append(" Gbps) - Lambdas: ")
+              .append(getOccupiedWavelengthsCount()).append("/").append(numWavelengths)
+              .append(" | Trafico: ").append(String.format("%.2f/%.2f", getUsedOpticalBandwidth(), getTotalOpticalCapacity()))
+              .append(" Gbps");
         } else {
-            sb.append(" | ELÉCTRICO (").append(bandwidth).append(" Gbps) - Uso: ")
+            sb.append(" | ELECTRICO (").append(bandwidth).append(" Gbps) - Uso: ")
               .append(String.format("%.2f", usedBandwidth)).append("/").append(bandwidth).append(" Gbps");
         }
         return sb.toString();
