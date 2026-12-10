@@ -27,6 +27,7 @@ public class ExperimentCsvExporter {
             "algoritmo",
             "seed",
             "zonas",
+            "servidores_por_rack",
             "num_demandas",
             "aceptadas",
             "rechazadas_total",
@@ -52,6 +53,7 @@ public class ExperimentCsvExporter {
 
     private static final String SUMMARY_HEADER = String.join(",",
             "algoritmo",
+            "servidores_por_rack",
             "num_demandas",
             "semillas",
             "tasa_exito_media_pct",
@@ -72,6 +74,7 @@ public class ExperimentCsvExporter {
 
     private static class SummaryStats {
         String algorithm;
+        int serversPerRack;
         int numDemands;
         int count = 0;
         double sumSuccess = 0.0;
@@ -89,8 +92,9 @@ public class ExperimentCsvExporter {
         double sumLambdas = 0.0;
         double sumOpticalCap = 0.0;
 
-        SummaryStats(String algorithm, int numDemands) {
+        SummaryStats(String algorithm, int serversPerRack, int numDemands) {
             this.algorithm = algorithm;
+            this.serversPerRack = serversPerRack;
             this.numDemands = numDemands;
         }
     }
@@ -102,7 +106,7 @@ public class ExperimentCsvExporter {
     }
 
     public static void appendResult(String csvPath, String experimentName, String algorithmName,
-                                    long seed, int numZones, DataCenter dc, Demand demand,
+                                    long seed, int numZones, int serversPerRack, DataCenter dc, Demand demand,
                                     AllocationResult result) {
         File file = new File(csvPath);
         boolean writeHeader = !file.exists() || file.length() == 0;
@@ -173,11 +177,12 @@ public class ExperimentCsvExporter {
                 out.println(HEADER);
             }
             out.printf(Locale.US,
-                    "%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.2f,%d,%.2f,%.2f,%.2f%n",
+                    "%s,%s,%d,%d,%d,%d,%d,%d,%d,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%d,%.2f,%d,%.2f,%.2f,%.2f%n",
                     experimentName,
                     algorithmName,
                     seed,
                     numZones,
+                    serversPerRack,
                     numDemands,
                     result.getAllocatedCount(),
                     result.getRejectedCount(),
@@ -205,10 +210,10 @@ public class ExperimentCsvExporter {
         }
 
         // Acumular para el CSV resumen de graficas
-        String key = algorithmName + "_" + numDemands;
+        String key = algorithmName + "_" + serversPerRack + "_" + numDemands;
         SummaryStats stats = SUMMARY_MAP.get(key);
         if (stats == null) {
-            stats = new SummaryStats(algorithmName, numDemands);
+            stats = new SummaryStats(algorithmName, serversPerRack, numDemands);
             SUMMARY_MAP.put(key, stats);
         }
         stats.count++;
@@ -235,6 +240,8 @@ public class ExperimentCsvExporter {
             public int compare(SummaryStats a, SummaryStats b) {
                 int cmpAlg = a.algorithm.compareTo(b.algorithm);
                 if (cmpAlg != 0) return cmpAlg;
+                int cmpSize = Integer.compare(b.serversPerRack, a.serversPerRack);
+                if (cmpSize != 0) return cmpSize;
                 return Integer.compare(a.numDemands, b.numDemands);
             }
         });
@@ -244,8 +251,9 @@ public class ExperimentCsvExporter {
             for (SummaryStats s : list) {
                 int n = Math.max(1, s.count);
                 out.printf(Locale.US,
-                        "%s,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f%n",
+                        "%s,%d,%d,%d,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f,%.2f%n",
                         s.algorithm,
+                        s.serversPerRack,
                         s.numDemands,
                         s.count,
                         s.sumSuccess / n,

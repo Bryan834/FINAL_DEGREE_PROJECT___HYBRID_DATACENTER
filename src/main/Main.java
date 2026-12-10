@@ -12,25 +12,24 @@ import demand.DemandGenerator;
 import demand.DemandJsonManager;
 import routing.WavelengthAssignment;
 
-import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Paths;
 
 public class Main {
 
-    public static void main(String[] args) {
-        String topologyPath = "topologia_40_servidores_por_rack.json";
+    public static void main(String[] args) throws IOException {
         String demandPath = "demandas_auto.json";
         String csvPath = "resultados_experimentos.csv";
         String summaryCsvPath = "resumen_graficas.csv";
 
         // Limpiar CSV anterior y acumulador
-        File oldCsv = new File(csvPath);
-        if (oldCsv.exists()) {
-            oldCsv.delete();
-        }
+        Files.deleteIfExists(Paths.get(csvPath));
         ExperimentCsvExporter.resetSummary();
 
         // Parametros de simulacion
         int numZones = 3;
+        int[] servidoresPorRack = {40, 20, 10};
         int[] cargas = {10, 20, 30, 40, 50, 100};
         long[] semillas = {10L, 20L, 30L, 40L, 50L, 100L};
 
@@ -43,11 +42,14 @@ public class Main {
                 // Generar demanda sin reutilizacion de VMs
                 DemandGenerator.generateAndSave(demandPath, numConn, 0.5, 5.0, seed);
 
-                // Ejecutar FirstFit y guardar resultados
-                runAndExport(new FirstFit(), expId, seed, numZones, topologyPath, demandPath, csvPath);
-
-                // Ejecutar ResilientFit y guardar resultados
-                runAndExport(new ResilientFit(), expId, seed, numZones, topologyPath, demandPath, csvPath);
+                // Reutilizar la misma demanda en las tres topologias y ambos algoritmos.
+                for (int serversPerRack : servidoresPorRack) {
+                    String topologyPath = "topologia_" + serversPerRack + "_servidores_por_rack.json";
+                    runAndExport(new FirstFit(), expId, seed, numZones, serversPerRack,
+                            topologyPath, demandPath, csvPath);
+                    runAndExport(new ResilientFit(), expId, seed, numZones, serversPerRack,
+                            topologyPath, demandPath, csvPath);
+                }
             }
         }
 
@@ -58,8 +60,10 @@ public class Main {
     }
 
     private static void runAndExport(AllocationAlgorithm algorithm, String expId, long seed,
-                                     int numZones, String topologyPath, String demandPath, String csvPath) {
-        System.out.println("\n--- " + expId + " | Seed: " + seed + " | " + algorithm.getName() + " ---");
+                                     int numZones, int serversPerRack, String topologyPath,
+                                     String demandPath, String csvPath) {
+        System.out.println("\n--- " + expId + " | Seed: " + seed + " | Servidores/rack: " + serversPerRack
+                + " | " + algorithm.getName() + " ---");
 
         // Reiniciar estado optico y cargar datos
         WavelengthAssignment.reset();
@@ -72,6 +76,6 @@ public class Main {
         result.printSummary(algorithm.getName());
 
         // Exportar metricas a CSV
-        ExperimentCsvExporter.appendResult(csvPath, expId, algorithm.getName(), seed, numZones, dc, demand, result);
+        ExperimentCsvExporter.appendResult(csvPath, expId, algorithm.getName(), seed, numZones, serversPerRack, dc, demand, result);
     }
 }
